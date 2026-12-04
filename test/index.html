@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Subtitles</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom subtle scrollbar for the subtitle container */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.3);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.5);
+        }
+        /* Smooth scrolling */
+        html {
+            scroll-behavior: smooth;
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white antialiased">
+
+    <!-- Top Minimal Header / Controls -->
+    <header class="w-full max-w-5xl mx-auto px-4 sm:px-8 pt-6 pb-4 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80">
+        <div class="flex items-center gap-3">
+            <!-- Status Indicator Dot -->
+            <div id="status-dot" class="w-3 h-3 rounded-full bg-zinc-600 transition-colors duration-300"></div>
+            <h1 class="text-lg font-semibold tracking-tight text-zinc-200">Live Subtitles</h1>
+            <span id="status-text" role="status" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800">
+                Ready
+            </span>
+        </div>
+
+        <!-- Secondary Unobtrusive Controls: Language & Clear -->
+        <div class="flex items-center gap-3">
+            <div class="relative">
+                <label for="language-select" class="sr-only">Language</label>
+                <select id="language-select" class="appearance-none bg-zinc-900 hover:bg-zinc-800/80 text-zinc-300 text-sm rounded-xl px-3.5 py-2 pr-8 border border-zinc-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition cursor-pointer">
+                    <option value="en-US">English (US)</option>
+                    <option value="en-GB">English (UK)</option>
+                    <option value="en-PH">English (Philippines)</option>
+                    <option value="fil-PH">Tagalog / Filipino (Philippines)</option>
+                    <option value="ceb-PH">Cebuano (Philippines)</option>
+                    <option value="es-ES">Español (España)</option>
+                    <option value="es-MX">Español (México)</option>
+                    <option value="fr-FR">Français</option>
+                    <option value="de-DE">Deutsch</option>
+                    <option value="ja-JP">日本語 (Japanese)</option>
+                    <option value="ko-KR">한국어 (Korean)</option>
+                    <option value="zh-CN">中文 (Mandarin)</option>
+                </select>
+                <!-- Custom Dropdown Arrow -->
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-zinc-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                    </svg>
+                </div>
+            </div>
+
+            <button id="float-btn" type="button" aria-pressed="false" class="text-sm font-medium text-zinc-100 bg-zinc-900 hover:bg-zinc-800 px-3.5 py-2 rounded-xl border border-zinc-800">
+                Float Captions
+            </button>
+            <button id="clear-btn" type="button" title="Clear transcript" class="text-sm font-medium text-zinc-400 hover:text-zinc-100 bg-zinc-900 hover:bg-zinc-800 px-3.5 py-2 rounded-xl border border-zinc-800 transition focus:outline-none focus:ring-2 focus:ring-zinc-600 active:scale-95">
+                Clear
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Subtitle Display Area -->
+    <main class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 py-6 flex flex-col overflow-hidden">
+        <!-- Error / Browser Support Banner (Hidden by default) -->
+        <div id="alert-banner" role="alert" class="hidden mb-6 p-4 rounded-2xl bg-red-950/60 border border-red-800/80 text-red-200 text-sm flex items-start gap-3">
+            <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            <div id="alert-message" class="leading-relaxed"></div>
+        </div>
+
+        <!-- Scrollable Transcript Box -->
+        <div id="transcript-container" class="flex-1 overflow-y-auto rounded-3xl bg-zinc-900/50 border border-zinc-800/80 p-6 sm:p-10 shadow-inner flex flex-col min-h-[50vh] max-h-[65vh]">
+            
+            <!-- Placeholder State -->
+            <div id="empty-state" class="my-auto text-center max-w-md mx-auto space-y-3 select-none">
+                <div class="w-12 h-12 rounded-2xl bg-zinc-800/80 text-zinc-400 flex items-center justify-center mx-auto mb-2">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
+                    </svg>
+                </div>
+                <p class="text-xl font-medium text-zinc-300">Subtitles will appear here</p>
+                <p class="text-sm text-zinc-500">Click <span class="text-zinc-300 font-medium">Start Listening</span> below and speak into your microphone.</p>
+            </div>
+
+            <!-- Live Text Output -->
+            <div id="subtitle-output" class="hidden shrink-0 text-2xl sm:text-4xl md:text-5xl font-semibold leading-snug sm:leading-tight tracking-tight break-words">
+                <span id="final-transcript" class="text-zinc-50"></span>
+                <span id="interim-transcript" class="text-zinc-400 italic font-normal"></span>
+            </div>
+
+            <!-- Bottom anchor for smooth auto-scroll -->
+            <div id="scroll-anchor" class="h-1"></div>
+        </div>
+    </main>
+
+    <!-- Bottom Prominent Primary Action Footer -->
+    <footer class="w-full max-w-5xl mx-auto px-4 sm:px-8 py-6 sm:py-8 flex flex-col items-center justify-center">
+        <button id="toggle-btn" type="button" class="group relative inline-flex items-center justify-center gap-3 px-8 py-4 sm:px-10 sm:py-5 text-lg sm:text-xl font-semibold rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-950/50 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-500/40 active:scale-95 cursor-pointer">
+            <!-- Mic / Stop Icon Container -->
+            <span id="btn-icon-wrapper" class="relative flex items-center justify-center">
+                <svg id="mic-icon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
+                </svg>
+                <span id="recording-pulse" class="hidden relative flex h-4 w-4">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-4 w-4 bg-white"></span>
+                </span>
+            </span>
+            <span id="btn-label">Start Listening</span>
+        </button>
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM Elements
+            const toggleBtn = document.getElementById('toggle-btn');
+            const btnLabel = document.getElementById('btn-label');
+            const micIcon = document.getElementById('mic-icon');
+            const recordingPulse = document.getElementById('recording-pulse');
+            const statusDot = document.getElementById('status-dot');
+            const statusText = document.getElementById('status-text');
+            const languageSelect = document.getElementById('language-select');
+            const clearBtn = document.getElementById('clear-btn');
+            const floatBtn = document.getElementById('float-btn');
+            const alertBanner = document.getElementById('alert-banner');
+            const alertMessage = document.getElementById('alert-message');
+            const emptyState = document.getElementById('empty-state');
+            const subtitleOutput = document.getElementById('subtitle-output');
+            const finalSpan = document.getElementById('final-transcript');
+            const interimSpan = document.getElementById('interim-transcript');
+            const transcriptContainer = document.getElementById('transcript-container');
+
+            let listening = false;
+            let recognition = null;
+            let finalTranscriptText = '';
+            let pendingText = '';
+            const overlayToken = document.querySelector('meta[name=caption-overlay]')?.content;
+            let overlayEnabled = false;
+            let overlaySequence = Date.now() * 1000;
+            let lastOverlayText = '';
+            let browserOverlay;
+            let browserCaption;
+            let restartTimeout;
+            let captionTimeout;
+            let networkFailures = 0;
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                statusText.textContent = 'Unavailable';
+                showError('Speech recognition is unavailable in this browser. Try desktop Google Chrome.');
+                toggleBtn.disabled = true;
+                toggleBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                return;
+            }
+
+            function fail(message) {
+                listening = false;
+                clearTimeout(restartTimeout);
+                renderSubtitles(finalTranscriptText, '');
+                updateUIState('error');
+                showError(message);
+            }
+
+            function startRecognition() {
+                if (!listening || recognition) return;
+                updateUIState('starting');
+
+                let session;
+                try {
+                    session = new SpeechRecognition();
+                    session.continuous = true;
+                    session.interimResults = true;
+                    session.lang = languageSelect.value;
+                    recognition = session;
+                } catch (error) {
+                    recognition = null;
+                    fail('Could not start speech recognition. Check microphone access and try again.');
+                    return;
+                }
+
+                let discardResults = false;
+                let retryDelay = 250;
+                let committedResults = 0;
+
+                session.onstart = () => {
+                    if (listening && !discardResults) updateUIState('listening');
+                };
+
+                session.onresult = ({ results }) => {
+                    if (discardResults) return;
+                    networkFailures = 0;
+                    const interim = [];
+
+                    // Each event contains the full list for this session. Final
+                    // entries are stable, while interim entries can be rewritten.
+                    for (let index = committedResults; index < results.length; index++) {
+                        const result = results[index];
+                        const text = result[0].transcript.trim();
+                        if (!result.isFinal) {
+                            interim.push(text);
+                        } else {
+                            committedResults = index + 1;
+                            appendTranscript(text);
+                        }
+                    }
+
+                    pendingText = interim.join(' ').trim();
+                    renderSubtitles(finalTranscriptText, pendingText);
+                    if (pendingText || committedResults) {
+                        clearTimeout(captionTimeout);
+                        captionTimeout = setTimeout(clearCaptions, 10000);
+                    }
+                };
+
+                session.onerror = ({ error }) => {
+                    if (!listening || discardResults || error === 'no-speech') return;
+                    discardResults = true;
+
+                    if (error === 'network' && ++networkFailures <= 3) {
+                        retryDelay = 1000 * networkFailures;
+                        return;
+                    }
+
+                    const messages = {
+                        'not-allowed': 'Allow microphone access in your browser settings and try again.',
+                        'service-not-allowed': 'The browser blocked speech recognition. Check your browser settings and try again.',
+                        'audio-capture': 'No microphone is available. Connect or enable one and try again.',
+                        'language-not-supported': 'Speech recognition is unavailable for this language. Choose another language.',
+                        'network': 'Could not connect to the speech recognition service. Check your internet connection and try again.'
+                    };
+                    fail(messages[error] || 'Speech recognition stopped. Click Start Listening to try again.');
+                };
+
+                session.onend = () => {
+                    recognition = null;
+                    // Some sessions end without a final event for the last phrase.
+                    if (!discardResults) appendTranscript(pendingText);
+                    pendingText = '';
+                    renderSubtitles(finalTranscriptText, '');
+                    if (listening) {
+                        updateUIState('reconnecting');
+                        restartTimeout = setTimeout(startRecognition, retryDelay);
+                    } else {
+                        toggleBtn.disabled = false;
+                        if (alertBanner.classList.contains('hidden')) updateUIState('stopped');
+                    }
+                };
+
+                cancelCurrentResults = () => {
+                    if (discardResults) return;
+                    discardResults = true;
+                    session.abort();
+                };
+
+                try {
+                    session.start();
+                } catch (error) {
+                    recognition = null;
+                    fail('Could not start speech recognition. Check microphone access and try again.');
+                }
+            }
+
+            let cancelCurrentResults;
+
+            function appendTranscript(text) {
+                if (text) finalTranscriptText += (finalTranscriptText ? ' ' : '') + text;
+            }
+
+            function clearCaptions() {
+                clearTimeout(captionTimeout);
+                finalTranscriptText = '';
+                pendingText = '';
+                renderSubtitles('', '');
+            }
+
+            function sendOverlay(text, enabled) {
+                return fetch('/overlay', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-Caption-Token': overlayToken },
+                    body: JSON.stringify({ text, enabled, sequence: ++overlaySequence }),
+                    keepalive: true
+                }).then(response => {
+                    if (!response.ok) throw new Error('Overlay request failed');
+                });
+            }
+
+            function setOverlayEnabled(enabled) {
+                overlayEnabled = enabled;
+                floatBtn.textContent = enabled ? 'Close Floating Captions'
+                    : (overlayToken ? 'Float Captions' : 'Chrome Caption Preview');
+                floatBtn.setAttribute('aria-pressed', String(enabled));
+            }
+
+            function currentOverlayText() {
+                return [finalSpan.textContent, interimSpan.textContent]
+                    .join(' ').trim().split(/\s+/).slice(-32).join(' ').slice(-2000);
+            }
+
+            function syncFloatingCaption() {
+                if (!overlayEnabled) return;
+                const text = currentOverlayText();
+                if (browserCaption) {
+                    browserCaption.textContent = text;
+                    browserCaption.scrollTop = browserCaption.scrollHeight;
+                    return;
+                }
+                if (text === lastOverlayText) return;
+                lastOverlayText = text;
+                sendOverlay(text, true).catch(() => {
+                    if (!overlayEnabled) return;
+                    setOverlayEnabled(false);
+                    showError('The Windows caption overlay disconnected. Reopen it using Launch Live Subtitles.');
+                });
+            }
+
+            async function toggleBrowserOverlay() {
+                if (browserOverlay && !browserOverlay.closed) {
+                    browserOverlay.close();
+                    return;
+                }
+                if (!window.documentPictureInPicture) {
+                    showError('Open this HTML directly in desktop Chrome to use Float Captions.');
+                    return;
+                }
+                floatBtn.disabled = true;
+                try {
+                    const popup = await window.documentPictureInPicture.requestWindow({
+                        width: 640,
+                        height: 160,
+                        disallowReturnToOpener: true
+                    });
+                    browserOverlay = popup;
+                    const doc = popup.document;
+                    const style = doc.createElement('style');
+                    style.textContent = `
+                        html, body { margin: 0; height: 100%; background: transparent; }
+                        p {
+                            box-sizing: border-box; height: 100%; margin: 0;
+                            padding: 8px 14px; overflow: auto; overflow-wrap: anywhere;
+                            text-align: center; color: white; font: 600 22px/1.35 system-ui;
+                            text-shadow: 0 1px 3px black, 0 0 5px black;
+                        }
+                    `;
+                    doc.head.append(style);
+                    browserCaption = doc.createElement('p');
+                    doc.body.append(browserCaption);
+                    popup.addEventListener('pagehide', () => {
+                        browserOverlay = null;
+                        browserCaption = null;
+                        setOverlayEnabled(false);
+                    }, { once: true });
+                    setOverlayEnabled(true);
+                    syncFloatingCaption();
+                } catch {
+                    showError('Could not open the floating window. Open the HTML directly in desktop Chrome and try again.');
+                } finally {
+                    floatBtn.disabled = false;
+                }
+            }
+
+            floatBtn.addEventListener('click', async () => {
+                if (!overlayToken) {
+                    await toggleBrowserOverlay();
+                    return;
+                }
+
+                floatBtn.disabled = true;
+                const enabled = !overlayEnabled;
+                const text = enabled ? currentOverlayText() : '';
+                try {
+                    await sendOverlay(text, enabled);
+                    lastOverlayText = text;
+                    setOverlayEnabled(enabled);
+                    syncFloatingCaption();
+                } catch {
+                    showError('Could not reach the Windows caption overlay. Check the launcher window and try again.');
+                } finally {
+                    floatBtn.disabled = false;
+                }
+            });
+
+            window.addEventListener('pagehide', () => {
+                if (overlayToken && overlayEnabled) sendOverlay('', false).catch(() => {});
+            });
+
+            // The Windows launcher opens an overlay-ready page, so Start Listening
+            // is the only action needed to show the first caption.
+            setOverlayEnabled(Boolean(overlayToken));
+
+            /**
+             * Updates the DOM with finalized and interim subtitle text, and auto-scrolls smoothly
+             */
+            function renderSubtitles(finalText, interimText) {
+                const hasContent = finalText.trim().length > 0 || interimText.trim().length > 0;
+
+                if (hasContent) {
+                    emptyState.classList.add('hidden');
+                    subtitleOutput.classList.remove('hidden');
+                } else {
+                    emptyState.classList.remove('hidden');
+                    subtitleOutput.classList.add('hidden');
+                }
+
+                finalSpan.textContent = finalText;
+                interimSpan.textContent = (finalText && interimText ? ' ' : '') + interimText;
+                syncFloatingCaption();
+
+                // Auto-scroll smoothly to keep latest words in view
+                transcriptContainer.scrollTo({
+                    top: transcriptContainer.scrollHeight,
+                    behavior: 'instant'
+                });
+            }
+
+            /**
+             * Updates button styling, status badges, and indicators
+             */
+            function updateUIState(state) {
+                syncFloatingCaption();
+                if (state === 'starting' || state === 'reconnecting') {
+                    btnLabel.textContent = 'Stop Listening';
+                    statusDot.className = 'w-3 h-3 rounded-full bg-amber-400 animate-pulse';
+                    statusText.textContent = state === 'starting' ? 'Starting microphone…' : 'Reconnecting…';
+                    statusText.className = 'text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-950/80 text-amber-300 border border-amber-800/60';
+                } else if (state === 'listening') {
+                    // Button becomes Stop Listening (Red/Rose high contrast)
+                    toggleBtn.classList.remove('bg-indigo-600', 'hover:bg-indigo-500', 'shadow-indigo-950/50', 'focus:ring-indigo-500/40');
+                    toggleBtn.classList.add('bg-rose-600', 'hover:bg-rose-500', 'shadow-rose-950/50', 'focus:ring-rose-500/40');
+                    btnLabel.textContent = 'Stop Listening';
+                    micIcon.classList.add('hidden');
+                    recordingPulse.classList.remove('hidden');
+
+                    // Top status badge
+                    statusDot.className = 'w-3 h-3 rounded-full bg-rose-500 animate-pulse';
+                    statusText.textContent = 'Live • Listening';
+                    statusText.className = 'text-xs font-medium px-2.5 py-0.5 rounded-full bg-rose-950/80 text-rose-300 border border-rose-800/60';
+                } else {
+                    // Button becomes Start Listening (Indigo high contrast)
+                    toggleBtn.classList.remove('bg-rose-600', 'hover:bg-rose-500', 'shadow-rose-950/50', 'focus:ring-rose-500/40');
+                    toggleBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-500', 'shadow-indigo-950/50', 'focus:ring-indigo-500/40');
+                    btnLabel.textContent = 'Start Listening';
+                    micIcon.classList.remove('hidden');
+                    recordingPulse.classList.add('hidden');
+
+                    // Top status badge
+                    statusDot.className = 'w-3 h-3 rounded-full bg-zinc-600 transition-colors duration-300';
+                    statusText.textContent = state === 'error' ? 'Unavailable' : 'Paused';
+                    statusText.className = 'text-xs font-medium px-2.5 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800';
+                }
+            }
+
+            /**
+             * Displays an unobtrusive alert message
+             */
+            function showError(msg) {
+                alertMessage.textContent = msg;
+                alertBanner.classList.remove('hidden');
+                syncFloatingCaption();
+            }
+
+            /**
+             * Hides the alert banner
+             */
+            function hideError() {
+                alertBanner.classList.add('hidden');
+                alertMessage.textContent = '';
+            }
+
+            toggleBtn.addEventListener('click', () => {
+                if (!listening) {
+                    if (recognition) return;
+                    listening = true;
+                    networkFailures = 0;
+                    hideError();
+                    startRecognition();
+                    return;
+                }
+
+                listening = false;
+                clearTimeout(restartTimeout);
+                if (recognition) {
+                    toggleBtn.disabled = true;
+                    btnLabel.textContent = 'Stopping…';
+                    statusText.textContent = 'Finishing captions…';
+                    recognition.stop();
+                } else {
+                    updateUIState('stopped');
+                }
+            });
+
+            clearBtn.addEventListener('click', () => {
+                clearCaptions();
+                if (recognition) cancelCurrentResults();
+            });
+
+            languageSelect.addEventListener('change', () => {
+                networkFailures = 0;
+                if (listening && recognition) recognition.stop();
+            });
+        });
+    </script>
+</body>
+</html>
